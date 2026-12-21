@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     Column,
     Integer,
     String,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     UniqueConstraint,
     CheckConstraint,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -46,13 +48,19 @@ class User(Base):
     trades = relationship(
         "Trade",
         back_populates="user",
-        cascade="all, delete-orphan"
     )
 
     watchlists = relationship(
         "Watchlist",
         back_populates="user",
         cascade="all, delete-orphan"
+    )
+
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
     )
 
 
@@ -89,7 +97,7 @@ class Trade(Base):
 
     user_id = Column(
         Integer,
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False
     )
 

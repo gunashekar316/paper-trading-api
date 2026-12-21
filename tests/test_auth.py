@@ -4,6 +4,9 @@
 # incorrect credentials fail
 # protected routes reject missing JWT
 
+import models
+
+
 def test_signup_returns_safe_user_response(client):
     response = client.post(
         "/signup",
@@ -74,3 +77,35 @@ def test_portfolio_requires_jwt(client):
     response = client.get("/portfolio")
 
     assert response.status_code == 401
+
+
+def test_deactivated_user_cannot_login_or_access_protected_routes(
+    client,
+    register_user,
+    login_user,
+    db_session,
+):
+    register_user()
+    headers = login_user()
+
+    user = (
+        db_session.query(models.User)
+        .filter(models.User.username == "alice")
+        .first()
+    )
+    user.is_active = False
+    db_session.commit()
+
+    login_response = client.post(
+        "/login",
+        data={
+            "username": "alice",
+            "password": "secure-password-123",
+        },
+    )
+    assert login_response.status_code == 403
+    assert login_response.json()["detail"] == "Account is deactivated"
+
+    portfolio_response = client.get("/portfolio", headers=headers)
+    assert portfolio_response.status_code == 403
+    assert portfolio_response.json()["detail"] == "Account is deactivated"

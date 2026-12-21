@@ -1,4 +1,16 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+from fastapi.testclient import TestClient
+
+import main
+
 from decimal import Decimal
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+import models
 
 
 def test_buy_creates_holding_and_trade(
@@ -336,3 +348,121 @@ def test_sell_rejects_zero_cent_trade_without_changes(
         headers=authenticated_headers,
     )
     assert history_response.json()["total"] == 1
+
+
+def test_concurrent_buys_prevent_overspending(
+    client,
+    authenticated_headers,
+):
+    # Spend $99,000 (990 AAPL @ $100) so $1,000.00 cash remains
+    setup_buy = client.post(
+        "/buy",
+        headers=authenticated_headers,
+        json={"ticker": "AAPL", "quantity": "990"},
+    )
+    assert setup_buy.status_code == 201
+
+    barrier = threading.Barrier(2)
+
+    def attempt_buy():
+        with TestClient(main.app) as thread_client:
+            barrier.wait(timeout=5)
+            return thread_client.post(
+                "/buy",
+                headers=authenticated_headers,
+                json={"ticker": "AAPL", "quantity": "7"},
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(attempt_buy) for _ in range(2)]
+        responses = [future.result() for future in futures]
+
+    statuses = sorted(response.status_code for response in responses)
+    assert statuses == [201, 400]
+
+    rejected = next(r for r in responses if r.status_code == 400)
+    assert rejected.json()["detail"] == "Insufficient cash balance"
+
+    portfolio = client.get("/portfolio", headers=authenticated_headers).json()
+    assert Decimal(portfolio["cash_balance"]) == Decimal("300.00")
+    assert Decimal(portfolio["holdings"][0]["quantity"]) == Decimal("997.000000")
+
+    trades = client.get("/trades", headers=authenticated_headers).json()
+    assert trades["total"] == 2
+
+
+def test_concurrent_sells_prevent_overselling(
+    client,
+    authenticated_headers,
+):
+    # Buy 3 AAPL @ $100 ($99,700.00 cash remaining)
+    setup_buy = client.post(
+        "/buy",
+        headers=authenticated_headers,
+        json={"ticker": "AAPL", "quantity": "3"},
+    )
+    assert setup_buy.status_code == 201
+
+    barrier = threading.Barrier(2)
+
+    def attempt_sell():
+        with TestClient(main.app) as thread_client:
+            barrier.wait(timeout=5)
+            return thread_client.post(
+                "/sell",
+                headers=authenticated_headers,
+                json={"ticker": "AAPL", "quantity": "2"},
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(attempt_sell) for _ in range(2)]
+        responses = [future.result() for future in futures]
+
+    statuses = sorted(response.status_code for response in responses)
+    assert statuses == [201, 400]
+
+    rejected = next(r for r in responses if r.status_code == 400)
+    assert rejected.json()["detail"] == "Insufficient shares"
+
+    portfolio = client.get("/portfolio", headers=authenticated_headers).json()
+    assert Decimal(portfolio["cash_balance"]) == Decimal("99900.00")
+    assert Decimal(portfolio["holdings"][0]["quantity"]) == Decimal("1.000000")
+
+    trades = client.get("/trades", headers=authenticated_headers).json()
+    assert trades["total"] == 2
+
+
+def test_deleting_user_with_trades_is_blocked(
+    client,
+    authenticated_headers,
+    db_session,
+):
+    buy_response = client.post(
+        "/buy",
+        headers=authenticated_headers,
+        json={"ticker": "AAPL", "quantity": "1"},
+    )
+    assert buy_response.status_code == 201
+
+    user = (
+        db_session.query(models.User)
+        .filter(models.User.username == "alice")
+        .first()
+    )
+
+    # ORM delete must fail rather than cascade-deleting trades
+    db_session.delete(user)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+    # Direct SQL delete must also be blocked by ON DELETE RESTRICT
+    with pytest.raises(IntegrityError):
+        db_session.execute(
+            text("DELETE FROM users WHERE id = :user_id"),
+            {"user_id": user.id},
+        )
+        db_session.commit()
+    db_session.rollback()
+
+    assert db_session.query(models.Trade).count() == 1

@@ -69,6 +69,12 @@ def login_for_access_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if not user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Account is deactivated",
+        )
+
     access_token = auth.create_access_token(
         data={"sub": user.username},
     )

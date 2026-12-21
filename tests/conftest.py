@@ -82,6 +82,15 @@ def client():
     main.app.dependency_overrides.clear()
 
 
+@pytest.fixture
+def db_session():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
 @pytest.fixture(autouse=True)
 def mock_prices(monkeypatch):
     prices = {
