@@ -261,3 +261,78 @@ def test_portfolio_response_contract(
             "average_cost": "100.0000",
         }
     ]
+
+
+def test_buy_rejects_zero_cent_trade_without_changes(
+    client,
+    authenticated_headers,
+):
+    response = client.post(
+        "/buy",
+        headers=authenticated_headers,
+        json={
+            "ticker": "AAPL",
+            "quantity": "0.00001",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Trade total must be at least $0.01"
+
+    portfolio_response = client.get(
+        "/portfolio",
+        headers=authenticated_headers,
+    )
+    portfolio = portfolio_response.json()
+
+    assert Decimal(portfolio["cash_balance"]) == Decimal("100000.00")
+    assert portfolio["holdings"] == []
+
+    history_response = client.get(
+        "/trades",
+        headers=authenticated_headers,
+    )
+    assert history_response.json()["total"] == 0
+
+
+def test_sell_rejects_zero_cent_trade_without_changes(
+    client,
+    authenticated_headers,
+):
+    buy_response = client.post(
+        "/buy",
+        headers=authenticated_headers,
+        json={
+            "ticker": "AAPL",
+            "quantity": "1",
+        },
+    )
+    assert buy_response.status_code == 201
+
+    sell_response = client.post(
+        "/sell",
+        headers=authenticated_headers,
+        json={
+            "ticker": "AAPL",
+            "quantity": "0.00001",
+        },
+    )
+
+    assert sell_response.status_code == 400
+    assert sell_response.json()["detail"] == "Trade total must be at least $0.01"
+
+    portfolio_response = client.get(
+        "/portfolio",
+        headers=authenticated_headers,
+    )
+    portfolio = portfolio_response.json()
+    holding = portfolio["holdings"][0]
+
+    assert Decimal(portfolio["cash_balance"]) == Decimal("99900.00")
+    assert Decimal(holding["quantity"]) == Decimal("1.000000")
+
+    history_response = client.get(
+        "/trades",
+        headers=authenticated_headers,
+    )
+    assert history_response.json()["total"] == 1

@@ -11,13 +11,26 @@ from services.market_data import (
 )
 
 
+def _calculate_validated_trade_total(
+    price: Decimal,
+    quantity: Decimal,
+) -> Decimal:
+    total = calculate_trade_total(price, quantity)
+    if total <= Decimal("0.00"):
+        raise HTTPException(
+            status_code=400,
+            detail="Trade total must be at least $0.01",
+        )
+    return total
+
+
 def execute_buy(
     db: Session,
     user_id: int,
     trade: schemas.TradeCreate,
     price: Decimal,
 ) -> models.Trade:
-    total = calculate_trade_total(price, trade.quantity)
+    total = _calculate_validated_trade_total(price, trade.quantity)
 
     try:
         user = (
@@ -100,7 +113,7 @@ def execute_sell(
     trade: schemas.TradeCreate,
     price: Decimal,
 ) -> models.Trade:
-    total = calculate_trade_total(price, trade.quantity)
+    total = _calculate_validated_trade_total(price, trade.quantity)
 
     try:
         user = (
