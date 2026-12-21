@@ -1,9 +1,18 @@
+import os
+from dotenv import load_dotenv
+
 from datetime import datetime, timedelta
 from jose import jwt
 import bcrypt
 
+load_dotenv()
+
 # Secret Key for the VIP Wristbands (Tokens)
-SECRET_KEY = "super_secret_trading_key_do_not_share"
+SECRET_KEY = os.getenv("SECRET_KEY")
+
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY is not configured")
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
