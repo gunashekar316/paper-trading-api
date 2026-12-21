@@ -4,3 +4,6 @@ __pycache__/
 *.py[cod]
 .venv/
 .yfinance-cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.env
