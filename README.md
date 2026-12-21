@@ -259,6 +259,43 @@ They do not use or modify the development database.
 
 Market prices are mocked during tests, so the test suite does not depend on Yahoo Finance or live prices.
 
+## Running with Docker
+
+Create a local `.env` file from `.env.example` and provide values for:
+
+```text
+POSTGRES_USER
+POSTGRES_PASSWORD
+POSTGRES_DB
+SECRET_KEY
+```
+
+Start the API and PostgreSQL:
+
+```bash
+docker compose up --build
+```
+
+Open Swagger:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+Stop containers while preserving Docker database data:
+
+```bash
+docker compose down
+```
+
+Delete containers and the Docker PostgreSQL volume:
+
+```bash
+docker compose down -v
+```
+
+Warning: `docker compose down -v` permanently deletes only the Docker database volume.
+
 ## Security Notes
 
 - Passwords are hashed with bcrypt before storage.
