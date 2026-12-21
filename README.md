@@ -10,7 +10,7 @@ The project is built as an SDE internship portfolio project with PostgreSQL pers
 - JWT authentication and authorization
 - PostgreSQL-backed user portfolios
 - Buy and sell paper trades
-- Cash-balance and share-quantity validation
+- Cash-balance, share-quantity, and minimum trade-total (`$0.01`) validation
 - Atomic trade execution with PostgreSQL row locks
 - Weighted-average holding cost basis
 - Immutable trade history with pagination
@@ -19,7 +19,10 @@ The project is built as an SDE internship portfolio project with PostgreSQL pers
 - Stock symbol search
 - Current stock-price lookup
 - Historical OHLCV price data for charts
+- Database readiness health check (`GET /health`)
+- Request timing logs, safe unhandled error responses, and configurable CORS
 - Automated API tests using pytest and mocked market data
+- Docker Compose local environment and GitHub Actions CI
 
 ## Tech Stack
 
@@ -73,7 +76,7 @@ A buy order:
 
 1. Gets the authenticated user from the JWT.
 2. Fetches the current market price.
-3. Validates available cash.
+3. Validates that the rounded trade total is at least `$0.01` and checks available cash.
 4. Locks the user and holding rows in PostgreSQL.
 5. Decreases cash.
 6. Creates or updates the holding.
@@ -86,12 +89,13 @@ A buy order:
 A sell order:
 
 1. Gets the authenticated user from the JWT.
-2. Validates that the user owns enough shares.
-3. Credits sale proceeds to cash.
-4. Reduces or removes the holding.
-5. Preserves average cost for remaining shares.
-6. Stores an immutable `SELL` trade record.
-7. Commits all changes atomically.
+2. Fetches the current market price.
+3. Validates that the rounded trade total is at least `$0.01` and checks that the user owns enough shares.
+4. Credits sale proceeds to cash.
+5. Reduces or removes the holding.
+6. Preserves average cost for remaining shares.
+7. Stores an immutable `SELL` trade record.
+8. Commits all changes atomically.
 
 ### Precision
 
@@ -104,6 +108,12 @@ Cash, trade total, and P&L   → 2 decimal places
 All financial calculations use Python `Decimal`, not binary floating-point arithmetic.
 
 ## API Endpoints
+
+### Health
+
+| Method | Endpoint | Description | Auth |
+|---|---|---|---|
+| GET | `/health` | Check API and PostgreSQL readiness | No |
 
 ### Authentication
 
@@ -219,6 +229,7 @@ Copy `.env.example` to `.env`, then provide your local values.
 DATABASE_URL
 TEST_DATABASE_URL
 SECRET_KEY
+CORS_ORIGINS        # optional; defaults to http://localhost:5173,http://127.0.0.1:5173
 ```
 
 Do not commit `.env`.
@@ -255,7 +266,7 @@ Tests use:
 paper_trading_test
 ```
 
-They do not use or modify the development database.
+`tests/conftest.py` verifies that `TEST_DATABASE_URL` targets a test database before recreating tables, so tests do not use or modify the development database.
 
 Market prices are mocked during tests, so the test suite does not depend on Yahoo Finance or live prices.
 
@@ -303,17 +314,17 @@ Warning: `docker compose down -v` permanently deletes only the Docker database v
 - `.env` is excluded from Git.
 - Private endpoints derive the user from the JWT.
 - Clients cannot choose another user's `user_id`.
+- CORS allowed origins are explicitly configured via `CORS_ORIGINS`.
+- Unhandled server errors return generic JSON responses without exposing stack traces.
 - PostgreSQL constraints provide defense in depth for balances, holdings, trades, and watchlists.
 - Row-level locks help prevent concurrent overspending or overselling.
 
 ## Current Status
 
-The backend MVP is complete and tested.
+The backend API is complete and tested with an automated pytest suite, Docker Compose local setup, and GitHub Actions CI.
 
 Planned next steps:
 
-- GitHub Actions continuous integration
-- Docker and Docker Compose setup
 - React frontend dashboard
-- Portfolio charts using historical price data
-- Deployment configuration
+- Portfolio and stock price charts using `/stocks/{ticker}/history`
+- Production deployment configuration

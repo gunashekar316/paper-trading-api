@@ -1,8 +1,10 @@
+import logging, pytest
 from datetime import datetime, timezone
 from decimal import Decimal
 from fastapi import HTTPException
 
 from routers import market_data as market_data_router
+from services import market_data as market_data_service
 
 
 def test_stock_search_returns_clean_results(
@@ -220,3 +222,61 @@ def test_historical_prices_returns_provider_error(
         response.json()["detail"]
         == "Historical market data is currently unavailable"
     )
+
+
+def test_get_latest_price_rounds_valid_price(monkeypatch):
+    class FakeTicker:
+        fast_info = {"last_price": 123.45678}
+
+    monkeypatch.setattr(market_data_service.yf, "Ticker", lambda _t: FakeTicker())
+
+    price = market_data_service.get_latest_price("AAPL")
+    assert price == Decimal("123.4568")
+
+
+def test_get_latest_price_raises_404_when_missing(monkeypatch):
+    class FakeTicker:
+        fast_info = {"last_price": None}
+
+    monkeypatch.setattr(market_data_service.yf, "Ticker", lambda _t: FakeTicker())
+
+    with pytest.raises(HTTPException) as exc_info:
+        market_data_service.get_latest_price("UNKNOWN")
+
+    assert exc_info.value.status_code == 404
+
+
+def test_get_latest_price_logs_and_raises_503_on_provider_error(
+    monkeypatch,
+    caplog,
+):
+    class FailingTicker:
+        @property
+        def fast_info(self):
+            raise RuntimeError("Yahoo timeout")
+
+    monkeypatch.setattr(market_data_service.yf, "Ticker", lambda _t: FailingTicker())
+
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(HTTPException) as exc_info:
+            market_data_service.get_latest_price("AAPL")
+
+    assert exc_info.value.status_code == 503
+    assert "Latest price lookup failed for ticker: AAPL" in caplog.text
+
+
+def test_get_latest_price_logs_and_raises_503_on_malformed_price(
+    monkeypatch,
+    caplog,
+):
+    class MalformedTicker:
+        fast_info = {"last_price": "not-a-number"}
+
+    monkeypatch.setattr(market_data_service.yf, "Ticker", lambda _t: MalformedTicker())
+
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(HTTPException) as exc_info:
+            market_data_service.get_latest_price("AAPL")
+
+    assert exc_info.value.status_code == 503
+    assert "Latest price response was malformed for ticker: AAPL" in caplog.text

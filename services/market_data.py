@@ -28,6 +28,10 @@ def get_latest_price(ticker: str) -> Decimal:
     try:
         raw_price = yf.Ticker(ticker).fast_info["last_price"]
     except Exception as exc:
+        logger.exception(
+            "Latest price lookup failed for ticker: %s",
+            ticker,
+        )
         raise HTTPException(
             status_code=503,
             detail="Market price is currently unavailable",
@@ -42,6 +46,10 @@ def get_latest_price(ticker: str) -> Decimal:
     try:
         price = Decimal(str(raw_price))
     except (InvalidOperation, TypeError, ValueError):
+        logger.exception(
+            "Latest price response was malformed for ticker: %s",
+            ticker,
+        )
         raise HTTPException(
             status_code=503,
             detail="Market price is currently unavailable",

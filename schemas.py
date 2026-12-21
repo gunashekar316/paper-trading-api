@@ -155,3 +155,12 @@ class HistoricalPriceResponse(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
+
+
+# -------------------------
+# HEALTH SCHEMAS
+# -------------------------
+
+class HealthResponse(BaseModel):
+    status: str
+    database: str
