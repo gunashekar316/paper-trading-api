@@ -4,6 +4,14 @@ A full-stack simulated stock trading application built with **FastAPI**, **Postg
 
 The project is built as an SDE portfolio project featuring PostgreSQL persistence, Alembic migrations, row-locked financial transactions, automated backend tests (including concurrency tests), and a dark-theme React trading interface.
 
+## Live Demo
+
+- **Web App (Vercel):** https://paper-trading-api-three.vercel.app
+- **Interactive API Docs (Render):** https://paper-trading-api-p8d3.onrender.com/docs
+- **Health Check:** https://paper-trading-api-p8d3.onrender.com/health
+
+> Note: The backend runs on Render's free tier and spins down after 15 minutes of inactivity, so the first request after idle takes ~30–50 seconds to wake up.
+
 ## Features
 
 ### Backend (FastAPI + PostgreSQL)
@@ -45,6 +53,7 @@ The project is built as an SDE portfolio project featuring PostgreSQL persistenc
 | Frontend | React 19, Vite, React Router |
 | Charts & Icons | TradingView `lightweight-charts`, `lucide-react` |
 | Containers & CI | Docker, Docker Compose, GitHub Actions |
+| Hosting | Vercel (Frontend), Render (API), Neon (PostgreSQL) |
 
 ## Architecture
 
@@ -60,7 +69,10 @@ paper-trading-api/
 ├── auth.py               Password hashing and UTC JWT helpers
 ├── migrations/           Alembic schema migrations
 ├── tests/                Automated pytest suite (unit, integration, concurrency)
+├── Dockerfile            Production API container (runs migrations + Uvicorn)
+├── docker-compose.yml    Local API + PostgreSQL stack
 └── frontend/             React + Vite SPA
+    ├── vercel.json       SPA rewrite rules for client-side routes
     └── src/
         ├── api/          Fetch client, error normalization, auth expiry hook
         ├── context/      JWT session & user cash state (AuthContext)
@@ -177,7 +189,7 @@ The client never sends a `user_id`. The API derives ownership from the validated
 ### 1. Clone the repository
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/gunashekar316/paper-trading-api.git
 cd paper-trading-api
 ```
 
@@ -310,6 +322,14 @@ docker compose down -v
 
 Warning: `docker compose down -v` permanently deletes only the Docker database volume.
 
+## Deployment
+
+The application is deployed as three services:
+
+- **Database (Neon):** Managed PostgreSQL 16. `database.py` normalizes `postgres://` and `postgresql://` URLs to `postgresql+psycopg://` for `psycopg` v3 and uses `pool_pre_ping=True`.
+- **Backend (Render Docker Web Service):** Builds from `Dockerfile`, runs `alembic upgrade head` on startup, listens on `${PORT:-8000}`, and uses `/health` for readiness checks. Configured with `DATABASE_URL`, `SECRET_KEY`, and `CORS_ORIGINS`.
+- **Frontend (Vercel):** Deployed from `frontend/` with `VITE_API_BASE_URL` pointing to the Render API URL and `frontend/vercel.json` handling SPA route rewrites.
+
 ## Security Notes
 
 - Passwords are hashed with `bcrypt` before storage.
@@ -324,9 +344,10 @@ Warning: `docker compose down -v` permanently deletes only the Docker database v
 
 ## Current Status
 
-The FastAPI backend and React frontend (portfolio dashboard, allocation bar, OHLCV candlestick/area charts, market buy/sell order ticket, watchlist, stock search, and paginated trade history) are implemented and ready for local verification.
+The full-stack Paper Trading Platform (FastAPI backend, PostgreSQL + Alembic migrations, React frontend, OHLCV charts, and automated backend tests) is complete and deployed live on **Vercel + Render + Neon**.
 
-Planned next steps:
+Planned future enhancements:
 
-- Production deployment configuration (cloud hosting, managed PostgreSQL, HTTPS)
+- Frontend automated tests (Vitest + React Testing Library)
 - Optional `/api/v1` API versioning
+- Quote caching for large multi-holding portfolios
